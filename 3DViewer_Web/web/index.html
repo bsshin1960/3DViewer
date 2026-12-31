@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>3D 뷰어</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; frame-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#f6f8fb;font-family:"Malgun Gothic","Noto Sans KR",sans-serif;touch-action:none}#c{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}#m{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#20304a;font-size:17px;text-align:center;padding:20px;line-height:1.7;pointer-events:none}</style></head>
+<body><canvas id="c"></canvas><div id="m">3D 뷰어를 준비하고 있습니다…</div><input type="file" id="f" style="display:none">
+<script id="v3dwasm" type="text/plain">@WASM@</script>
+<script id="v3dpkg" type="text/plain" data-name=""></script>
+<script>@GLUE@</script>
+<script>
+const SRC='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const $=i=>document.getElementById(i),W=window,msg=t=>{$('m').textContent=t;$('m').style.display=t?'flex':'none'};
+const ko=()=>W.chrome&&!!W.showSaveFilePicker;let handle={};
+function b64(s){s=s.trim();const o=new Uint8Array(s.length*3/4|0);let n=0;for(let i=0;i<s.length;i+=1048576){const b=atob(s.slice(i,i+1048576));for(let k=0;k<b.length;k++)o[n++]=b.charCodeAt(k)}return o.slice(0,n)}
+async function unz(b){return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+async function give(f){try{wasm_bindgen.v3d_file(f.name,new Uint8Array(await f.arrayBuffer()))}catch(e){wasm_bindgen.v3d_msg('파일을 읽지 못했습니다: '+e.message,true)}}
+W.v3dOpen=k=>{const f=$('f');f.accept=k=='3dview'?'.3dview':'.pdf,.stp,.step,.glb,.gltf,.stl,.obj,.u3d,.prc,.3dview';f.value='';f.onchange=()=>f.files[0]&&give(f.files[0]);f.click()};
+W.v3dSave=(n,mime,d)=>{const b=new Blob([d.slice()],{type:mime});(async()=>{const ext='.'+n.split('.').pop();if(ko()&&ext!='.mp4'){try{let h=ext=='.3dview'&&handle[n];if(!h){h=await showSaveFilePicker({suggestedName:n,types:[{description:ext.slice(1).toUpperCase(),accept:{[mime]:[ext]}}]});if(ext=='.3dview')handle[n]=h}const w=await h.createWritable();await w.write(b);await w.close();wasm_bindgen.v3d_msg(h.name,false);return}catch(e){if(e.name=='AbortError')return}}
+const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);wasm_bindgen.v3d_msg('내려받기 폴더의 '+n,false)})()};
+W.v3dStore=(k,d)=>{try{localStorage.setItem('v3d:'+k,new TextDecoder().decode(d));return true}catch(e){return false}};
+W.v3dLoad=k=>{try{const s=localStorage.getItem('v3d:'+k);return s?new TextEncoder().encode(s):undefined}catch(e){return undefined}};
+W.v3dFull=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>wasm_bindgen.v3d_msg('이 브라우저에서는 전체 화면을 쓸 수 없습니다.',true))};
+W.v3dSelf=()=>SRC;
+// 문서의 스크립트는 통신이 막힌 별도 작업 공간에서만 돈다
+let wk=null;W.v3dStop=()=>{if(wk){wk.terminate();wk=null}};W.v3dRun=(pre,init,code)=>{W.v3dStop();const sep=['importScripts','fetch','XMLHttpRequest','WebSocket','EventSource','indexedDB','caches','BroadcastChannel','Worker','WebTransport'].map(k=>`try{Object.defineProperty(self,'${k}',{value:undefined})}catch(e){}`).join('');
+const head='(function(g){'+sep+'const post=g.postMessage.bind(g);g.onmessage=e=>post(g.__v3d.ev(e.data));g.addEventListener("error",e=>{post(g.__v3d.err(e.message+" (줄 "+e.lineno+")"));e.preventDefault()});setTimeout(()=>post(g.__v3d.flush()),0);Object.defineProperty(g,"onmessage",{writable:false,configurable:false})})(self);\n';
+const u=URL.createObjectURL(new Blob([pre+';__v3d.init('+JSON.stringify(init)+');'+head+code],{type:'text/javascript'}));wk=new Worker(u);const me=wk;wk.onmessage=e=>me===wk&&wasm_bindgen.v3d_reply(String(e.data));wk.onerror=e=>{me===wk&&wasm_bindgen.v3d_reply(JSON.stringify({c:[{op:'err',t:e.message||'스크립트 문법 오류'}],h:[]}));e.preventDefault()};setTimeout(()=>URL.revokeObjectURL(u),5000)};W.v3dPost=s=>{wk&&wk.postMessage(s)};
+let ve=null,vw=0,vh=0,vf=30;W.v3dVidQ=()=>ve?ve.encodeQueueSize:0;W.v3dVidEnd=ok=>{const e=ve;ve=null;if(!e)return;if(!ok){try{e.close()}catch(x){}return}e.flush().then(()=>{e.close();wasm_bindgen.v3d_vid(2,false,new Uint8Array())}).catch(x=>wasm_bindgen.v3d_vid(3,false,new TextEncoder().encode(x.message)))};
+W.v3dVidNew=(w,h,f)=>{if(!W.VideoEncoder)return '이 브라우저에는 영상 저장 기능이 없습니다. Chrome이나 Edge에서 열어 주세요.';vw=w;vh=h;vf=f;let cfg=false;try{ve=new VideoEncoder({output:(c,m)=>{if(m&&m.decoderConfig&&m.decoderConfig.description&&!cfg){cfg=true;const d=m.decoderConfig.description;wasm_bindgen.v3d_vid(1,false,new Uint8Array(d.buffer?d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength):d))}const b=new Uint8Array(c.byteLength);c.copyTo(b);wasm_bindgen.v3d_vid(0,c.type=='key',b)},error:e=>wasm_bindgen.v3d_vid(3,false,new TextEncoder().encode('이 브라우저의 영상 기능 오류: '+e.message))});ve.configure({codec:w>1300?'avc1.4d0028':'avc1.4d001f',width:w,height:h,bitrate:w*h*5,framerate:f,avc:{format:'avc'}});return ''}catch(e){return '영상 저장을 시작하지 못했습니다: '+e.message}};
+W.v3dVidFrame=(i,px)=>{if(!ve)return;const f=new VideoFrame(px.slice(),{format:'RGBX',codedWidth:vw,codedHeight:vh,timestamp:Math.round(i*1e6/vf),duration:Math.round(1e6/vf)});ve.encode(f,{keyFrame:i%60==0});f.close()};
+let last=null;W.v3dKeep=(n,d)=>{last={n,d:d.slice()}};
+W.v3dFloat=async()=>{try{const p=W.documentPictureInPicture?await documentPictureInPicture.requestWindow({width:640,height:480}):W.open('','','width=720,height=540');if(!p)throw 0;const u=URL.createObjectURL(new Blob([SRC],{type:'text/html'}));p.document.body.style.margin='0';const f=p.document.createElement('iframe');f.style.cssText='border:0;width:100vw;height:100vh;display:block';f.src=u;p.document.body.append(f);const l=last;W.addEventListener('message',function h(e){if(e.source==f.contentWindow&&e.data=='v3d-ready'){W.removeEventListener('message',h);if(l)f.contentWindow.postMessage({v3d:l.n,d:l.d},'*')}})}catch(e){wasm_bindgen.v3d_msg('이 브라우저에서는 떠 있는 창을 쓸 수 없습니다.',true)}};
+W.addEventListener('message',e=>{if(e.source==W.parent&&W.parent!=W&&e.data&&e.data.v3d&&e.data.d instanceof Uint8Array)wasm_bindgen.v3d_file(e.data.v3d,e.data.d)});
+addEventListener('contextmenu',e=>e.preventDefault());
+(async()=>{try{if(!W.DecompressionStream||!W.WebAssembly)throw new Error('브라우저가 오래되었습니다. 최신 Chrome, Edge, Safari, Firefox에서 열어 주세요.');const t=performance.now();await wasm_bindgen({module_or_path:await unz(b64($('v3dwasm').textContent))});$('v3dwasm').textContent='';await wasm_bindgen.v3d_start($('c'));msg('');W.v3dReady=performance.now()-t;const p=$('v3dpkg');if(p.textContent.trim()){const d=b64(p.textContent);p.textContent='';wasm_bindgen.v3d_file(p.dataset.name||'모델',d)}if(W.parent!=W)W.parent.postMessage('v3d-ready','*')}catch(e){console.error(e);msg('3D 화면을 시작하지 못했습니다. '+(e.message||e)+' 다른 브라우저(Chrome, Edge)로 열어 보세요.')}})();
+</script></body></html>

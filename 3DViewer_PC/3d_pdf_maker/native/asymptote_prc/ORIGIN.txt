@@ -1,0 +1,1 @@
+asymptote commit 7f2b7c19021f805ee02fadd39218ef9eb896cb4c (LGPL-3.0)

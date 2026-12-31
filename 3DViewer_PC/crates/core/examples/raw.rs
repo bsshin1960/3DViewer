@@ -1,0 +1,1 @@
+fn main() { let mut a = std::env::args().skip(1); let f = a.next().unwrap(); let o = a.next().unwrap(); let m = v3d_core::doc::models(std::fs::read(f).unwrap()).unwrap(); std::fs::write(o, &m[0].data).unwrap(); }

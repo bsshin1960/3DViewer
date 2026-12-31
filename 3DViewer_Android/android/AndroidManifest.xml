@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.roc.v3d" android:versionCode="4" android:versionName="1.3">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+  <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+  <application android:label="3D 뷰어" android:icon="@mipmap/icon" android:theme="@style/App" android:hasCode="true" android:extractNativeLibs="false" android:largeHeap="true" android:allowBackup="false">
+    <activity android:name=".Main$Restart" android:exported="false" android:process=":restart" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|navigation|layoutDirection|fontScale">
+      <meta-data android:name="android.app.lib_name" android:value="v3d_app"/>
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="content"/><data android:scheme="file"/><data android:mimeType="application/pdf"/><data android:mimeType="model/u3d"/><data android:mimeType="model/prc"/><data android:mimeType="model/step"/><data android:mimeType="application/step"/><data android:mimeType="application/x-step"/><data android:mimeType="application/p21"/><data android:mimeType="model/*"/><data android:mimeType="application/vnd.ms-pki.stl"/><data android:mimeType="application/sla"/><data android:mimeType="application/x-tgif"/><data android:mimeType="application/octet-stream"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/pdf"/><data android:mimeType="model/u3d"/><data android:mimeType="model/prc"/><data android:mimeType="application/x-step"/><data android:mimeType="application/p21"/><data android:mimeType="model/step"/><data android:mimeType="application/step"/><data android:mimeType="model/*"/><data android:mimeType="application/vnd.ms-pki.stl"/><data android:mimeType="application/sla"/><data android:mimeType="application/x-tgif"/><data android:mimeType="application/octet-stream"/></intent-filter>
+    </activity>
+  </application>
+</manifest>

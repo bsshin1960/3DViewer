@@ -1,0 +1,10 @@
+﻿이 프로그램이 사용하는 공개 소프트웨어
+
+- Open CASCADE Technology 7.9 / OCP(cadquery-ocp): LGPL 2.1(예외 조항 포함) / Apache 2.0
+- Asymptote PRC 코드(수정함, prcwriter.dll로 분리): LGPL 3.0 - 소스는 개발 폴더의 native
+- Qt 6 / PySide6: LGPL 3.0
+- zlib: zlib 허가서
+- pypdf, numpy: BSD 3-Clause / Pillow: MIT-CMU / cryptography: Apache 2.0 또는 BSD
+- Python: PSF / PyInstaller: GPL 2.0(배포 예외 조항)
+
+회사 밖으로 배포하거나 판매하기 전에는 각 허가서의 조건을 다시 확인해야 합니다.

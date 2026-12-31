@@ -1,0 +1,5 @@
+//! 윈도우 실행 파일에 아이콘과 파일 정보를 넣는다.
+fn main() { println!("cargo:rerun-if-changed=build.rs"); if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") { return }
+    let d = std::env::var("CARGO_MANIFEST_DIR").unwrap().replace('\\', "/"); let o = std::env::var("OUT_DIR").unwrap(); let rc = format!("{o}/app.rc"); let obj = format!("{o}/app.o");
+    std::fs::write(&rc, format!("#pragma code_page(65001)\n1 ICON \"{d}/../../assets/icon.ico\"\n1 VERSIONINFO\nFILEVERSION 1,0,0,0\nPRODUCTVERSION 1,0,0,0\nBEGIN\nBLOCK \"StringFileInfo\"\nBEGIN\nBLOCK \"041204b0\"\nBEGIN\nVALUE \"FileDescription\", \"3D 뷰어\"\nVALUE \"ProductName\", \"3D 뷰어\"\nVALUE \"FileVersion\", \"1.0.0\"\nVALUE \"ProductVersion\", \"1.0.0\"\nEND\nEND\nBLOCK \"VarFileInfo\"\nBEGIN\nVALUE \"Translation\", 0x0412, 1200\nEND\nEND\n")).unwrap();
+    match std::process::Command::new("windres").args(["-c", "65001", "-i", &rc, "-O", "coff", "-o", &obj]).status() { Ok(s) if s.success() => println!("cargo:rustc-link-arg-bins={obj}"), _ => println!("cargo:warning=windres가 없어 아이콘을 넣지 못했습니다") } }
