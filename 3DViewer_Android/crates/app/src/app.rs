@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet, VecDeque}, sync::{mpsc, Arc}};
 use v3d_core::{doc::{self, Kind as FKind, Model3d}, geom::{self, *}, measure::{self as ms, *}, scene::*, u3d};
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)] #[serde(default)] pub struct Set { pub theme: u8, pub full: bool, pub double_sided: bool, pub cross: bool, pub tree_open: bool, pub trans: bool, pub axis: bool, pub cube: bool, pub labels: bool, pub unit: u8, pub scale_mm: f64, pub digits: usize, pub adigits: usize, pub mcol: [f32; 3], pub center: bool, pub snap_px: f32, pub sv: bool, pub se: bool, pub sc: bool, pub ss: bool, pub sf: bool, pub lod: bool, pub min_fps: f32, pub up: u8, pub autosave: bool, pub js: bool, pub crease: f32, pub open_with: u8, pub asked: bool, pub asked_open: bool, pub icon_text: bool, pub zoom_inv: bool, pub walk: f32, pub land_full: bool }
-impl Default for Set { fn default() -> Self { Set { theme: 0, full: !cfg!(target_os = "android"), double_sided: true, cross: false, tree_open: !cfg!(target_os = "android"), trans: true, axis: true, cube: true, labels: false, unit: 0, scale_mm: 1., digits: 2, adigits: 2, mcol: [0.05, 0.35, 0.85], center: true, snap_px: 12., sv: true, se: true, sc: true, ss: true, sf: true, lod: true, min_fps: 15., up: 0, autosave: true, js: false, crease: 30., open_with: 0, asked: false, asked_open: false, icon_text: true, zoom_inv: false, walk: 1., land_full: true } } }
+fn yes() -> bool { true }
+#[derive(Clone, PartialEq, Serialize, Deserialize)] #[serde(default)] pub struct Set { pub theme: u8, pub full: bool, pub double_sided: bool, pub cross: bool, pub tree_open: bool, pub trans: bool, pub axis: bool, pub cube: bool, pub labels: bool, pub unit: u8, pub scale_mm: f64, pub digits: usize, pub adigits: usize, pub mcol: [f32; 3], pub center: bool, #[serde(default = "yes")] pub m_assist: bool, pub snap_px: f32, pub sv: bool, pub se: bool, pub sc: bool, pub ss: bool, pub sf: bool, pub lod: bool, pub min_fps: f32, pub up: u8, pub autosave: bool, pub js: bool, pub crease: f32, pub open_with: u8, pub asked: bool, pub asked_open: bool, pub icon_text: bool, pub zoom_inv: bool, pub walk: f32, pub land_full: bool }
+impl Default for Set { fn default() -> Self { Set { theme: 0, full: !cfg!(target_os = "android"), double_sided: true, cross: false, tree_open: !cfg!(target_os = "android"), trans: true, axis: true, cube: true, labels: false, unit: 0, scale_mm: 1., digits: 2, adigits: 2, mcol: [0.05, 0.35, 0.85], center: true, m_assist: true, snap_px: 12., sv: true, se: true, sc: true, ss: true, sf: true, lod: true, min_fps: 15., up: 0, autosave: true, js: false, crease: 30., open_with: 0, asked: false, asked_open: false, icon_text: true, zoom_inv: false, walk: 1., land_full: true } } }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)] pub struct SView { pub name: String, pub st: St, #[serde(default)] pub from_pdf: bool }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)] pub struct Meas { pub r: Res, #[serde(default)] pub text: String, #[serde(default)] pub off: [f32; 2] }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)] pub struct Note { pub p: DVec3, pub text: String, pub cam: Cam, #[serde(default)] pub off: [f32; 2] }
@@ -67,7 +68,7 @@ impl App {
         self.toast = None; /* 앞 파일의 안내를 지운다 */ let prep = Prep::new(&s); let g = self.gen; let warn = s.warnings.clone(); self.gpu(|r| r.load(&s)); let s = Arc::new(s); let unit = s.unit_m.or(self.models[self.cur].unit.as_deref().and_then(unit_m)); let n = s.meshes.len();
         for i in { let mut o: Vec<usize> = (0..n).collect(); o.sort_by_key(|&i| s.meshes[i].tris.len()); if cfg!(target_arch = "wasm32") { o } else { vec![usize::MAX] } } { let (s, tx, cr) = (s.clone(), self.tx.clone(), self.set.crease); self.job(move || { let mut o: Vec<usize> = if i == usize::MAX { (0..s.meshes.len()).collect() } else { vec![i] }; o.sort_by_key(|&i| s.meshes[i].tris.len()); let tx = std::sync::Mutex::new(tx); u3d::par_map(o, |i| { let m = &s.meshes[i]; let es = geom::edges(m, cr); let a = Aux { bvh: Bvh::build(m), topo: topo(m, &es), open: es.iter().any(|e| e.t1 == u32::MAX), ge: std::sync::Mutex::new(Some(edge_ge(m, &es))) }; let _ = tx.lock().unwrap().send(Msg::Aux(g, i, a)); pf::wake() }); }) }
         let al = anim_len(&s); self.quick = 0; self.m = Some(Mdl { aux: (0..n).map(|_| None).collect(), scene: s, prep, gen: g, unit_m: unit, anim_len: al }); self.wver += 1; self.wkey = None; self.ckey = None; self.curves = Arc::new(vec![]); self.cranges.clear(); self.careas.clear(); self.mass.clear(); self.meas.clear(); self.notes.clear(); self.undo.clear(); self.redo.clear(); self.picks.clear(); self.act = Act::None; self.pivot = None; self.diff = None; self.playing = false; self.open_nodes = { let s = &self.m.as_ref().unwrap().scene; let mut o: HashSet<usize> = s.roots.iter().copied().collect(); for &r in &s.roots { let mut k = r; while s.nodes[k].children.len() == 1 { k = s.nodes[k].children[0]; o.insert(k); } } o }; self.lod_on = false; self.slow = 0; self.extra.reset();
-        self.views = self.pdf_views(); let d = self.models[self.cur].views.iter().position(|v| v.default).unwrap_or(0); self.st = self.views.get(d).map(|v| v.st.clone()).unwrap_or_else(|| self.base_view()); self.kasp = 1.; self.init = self.st.clone(); self.cur_view = if self.views.is_empty() { None } else { Some(d) }; self.last_snap = None; self.anim = None;
+        self.views = self.pdf_views(); if self.views.is_empty() { self.views = self.std_views() } let d = self.models[self.cur].views.iter().position(|v| v.default).unwrap_or(0); self.st = self.views.get(d).map(|v| v.st.clone()).unwrap_or_else(|| self.base_view()); self.kasp = 1.; self.init = self.st.clone(); self.cur_view = if self.views.is_empty() { None } else { Some(d) }; self.last_snap = None; self.anim = None;
         if let Some(s) = self.extra.pending.take() { if s.model == self.cur && s.nodes == self.m.as_ref().unwrap().scene.nodes.len() && (!s.views.is_empty() || !s.meas.is_empty() || !s.notes.is_empty() || s.last.is_some()) { self.apply_sess(s, now) } }
         self.autosaved = Some(serde_json::to_string(&self.user_part()).unwrap_or_default()); if let Some(w) = warn.first() { self.say(if warn.len() > 1 { format!("{w} (외 {}건)", warn.len() - 1) } else { w.clone() }, true, now) } if self.set.js && self.models[self.cur].script.is_some() { self.extra.run_wanted = true } }
     /// 비교 장면으로 바꾼다. 원본의 저장한 작업은 건드리지 않는다.
@@ -80,6 +81,11 @@ impl App {
     pub fn keep(&self, mut c: Cam) -> Cam { c.dist *= self.kasp; c } pub fn show(&self, mut c: Cam) -> Cam { c.dist /= self.kasp; c } pub fn keep_st(&self) -> St { let mut s = self.st.clone(); s.cam = self.keep(s.cam); s }
     pub fn asp(&self) -> f64 { (self.vrect.width() / self.vrect.height().max(1.)).max(0.05) as f64 }
     pub fn up_axis(&self) -> DVec3 { match self.set.up { 1 => DVec3::Z, 2 => DVec3::Y, _ => { let ms = self.models.get(self.cur); let u = ms.and_then(|m| m.views.iter().find(|v| v.default)).and_then(|v| v.c2w).map(|c| c.y_axis.truncate()); match u { Some(u) if u.y.abs() > u.z.abs() + 0.15 => DVec3::Y, _ => DVec3::Z } } } }
+    fn std_views(&self) -> Vec<SView> { let m = self.m.as_ref().unwrap(); let u = self.up_axis(); let f = if u.z > 0.5 { -DVec3::Y } else { DVec3::Z }; let b = m.prep.bounds;
+        [("등각", f + DVec3::X + u * 0.8), ("부등각", f + DVec3::X * 0.55 + u * 0.45), ("정면", f), ("뒷면", -f), ("왼쪽", -DVec3::X), ("오른쪽", DVec3::X), ("위", u), ("아래", -u)].into_iter().map(|(name, d)| {
+            let mut st = self.base_view(); let up = if d.normalize().dot(u).abs() > 0.99 { if u.z > 0.5 { DVec3::Y * d.z.signum() } else { -DVec3::Z * d.y.signum() } } else { u };
+            st.cam.rot = iso_rot(d, up); st.cam.fit(corners(b).into_iter(), self.asp()); st.cam.dist *= self.tight(); SView { name: name.into(), st, from_pdf: true }
+        }).collect() }
     fn pdf_views(&self) -> Vec<SView> { let m = self.m.as_ref().unwrap(); let md = &self.models[self.cur]; let w = m.scene.worlds(&Default::default());
         md.views.iter().map(|v| { let mut st = self.base_view(); let c2w = v.c2w.or_else(|| { let p = v.u3d_path.as_ref()?; let c = m.scene.cameras.iter().find(|c| &m.scene.nodes[c.node].name == p)?; let q = w[c.node]; Some(DMat4::from_cols(-q.x_axis, q.y_axis, -q.z_axis, q.w_axis)) }); if let Some(c) = c2w { st.cam = Cam::from_view(v, &c, m.prep.bounds, md.rect.1) }
             if let Some(b) = v.bg { st.bg = b; st.grad = false } else { st.bg = [1.; 3]; st.grad = true } if let Some(r) = v.render_mode.as_deref().and_then(Mode::from_pdf) { st.mode = r } if let Some(l) = v.lighting.as_deref().and_then(Lights::from_pdf) { st.light = l } else if !m.scene.lights.is_empty() { st.light = Lights::File } st.cuts = v.sections.iter().map(Cut::from_pdf).collect();
@@ -104,9 +110,34 @@ impl App {
     pub fn ndc(&self, p: Pos2) -> (f64, f64) { let r = self.vrect; (((p.x - r.left()) / r.width()) as f64 * 2. - 1., 1. - ((p.y - r.top()) / r.height()) as f64 * 2.) }
     pub fn to_screen(&self, p: DVec3) -> Option<Pos2> { let (x, y, _) = self.st.cam.project(p, self.asp())?; let r = self.vrect; Some(pos2(r.left() + (x as f32 + 1.) * 0.5 * r.width(), r.top() + (1. - y as f32) * 0.5 * r.height())) }
     pub fn px_size(&self, p: DVec3) -> f64 { let c = &self.st.cam; let d = if c.ortho { c.dist } else { (p - c.eye()).dot(c.fwd()).max(1e-12) }; 2. * d * (c.fov.to_radians() * 0.5).tan() / self.vrect.height().max(1.) as f64 }
-    pub fn snap_at(&self, pos: Pos2) -> Option<Pick> { let m = self.m.as_ref()?; let s = &self.set; let sn = Snaps { vertex: s.sv, edge: s.se, circle: s.sc, silhouette: s.ss, face: s.sf }; let free = Snaps { vertex: false, edge: false, circle: false, silhouette: false, face: true };
+    pub fn use_center_for(&self, pk: &Pick) -> bool {
+        if !self.set.center { return false }
+        if matches!(self.act, Act::Measure(Kind::Dist)) {
+            if let (Some(first), Ent::Circle { c, n, cyl, .. }) = (self.picks.first(), pk.ent) {
+                let p0 = ms::rep(first, self.set.center);
+                let cc = if cyl { c + n * (pk.p - c).dot(n) } else { c };
+                if p0.distance(cc) < 1e-4 && pk.p.distance(cc) > 1e-4 { return false }
+            }
+        }
+        true
+    }
+    pub fn snap_at(&self, pos: Pos2) -> Option<Pick> { let m = self.m.as_ref()?; let s = &self.set; let sn = Snaps { vertex: s.sv, edge: s.se, circle: s.sc, silhouette: s.ss, face: s.sf }; let free = Snaps { vertex: false, edge: false, circle: false, silhouette: false, face: true }; let k = pf_ctrl();
+        let one_mm = if s.m_assist { 1.0 / self.mm().max(1e-9) } else { 0.0 };
         // 바로 아래에 없으면 주변을 살펴 외곽 모서리도 집을 수 있게 한다
-        let mut h = self.pick(pos); if h.is_none() && s.ss { 'o: for r in [4f32, 9.] { for k in 0..8 { let a = k as f32 * std::f32::consts::FRAC_PI_4; h = self.pick(pos + vec2(a.cos(), a.sin()) * r); if h.is_some() { break 'o } } } } let (i, t, p, _) = h?; let mi = m.scene.nodes[i].mesh?; let a = m.aux[mi].as_ref()?; let k = pf_ctrl(); Some(ms::snap(&m.scene.meshes[mi], &a.topo, &self.worlds[i], i, t, p, self.px_size(p) * s.snap_px as f64, if k { &free } else { &sn })) }
+        let mut h = self.pick(pos);
+        if h.is_none() && (s.ss || s.sc) {
+            let radii: &[f32] = if cfg!(target_os = "android") { &[5., 11., 18., 28.] } else { &[4., 9.] };
+            'o: for &r in radii { for j in 0..8 { let a = j as f32 * std::f32::consts::FRAC_PI_4; h = self.pick(pos + vec2(a.cos(), a.sin()) * r); if h.is_some() { break 'o } } }
+        }
+        let (i, t, p, _) = h?; let mi = m.scene.nodes[i].mesh?; let a = m.aux[mi].as_ref()?;
+        let base_tol = self.px_size(p) * (if cfg!(target_os = "android") { s.snap_px.max(18.) } else { s.snap_px }) as f64;
+        let tol = if !k && s.m_assist { base_tol.max(one_mm) } else { base_tol };
+        let mut pk = ms::snap(&m.scene.meshes[mi], &a.topo, &self.worlds[i], i, t, p, tol, if k { &free } else { &sn });
+        if !k && s.m_assist && s.sv { if let Ent::Line { a: la, b: lb } = pk.ent {
+            let da = pk.p.distance(la); let db = pk.p.distance(lb);
+            if da <= one_mm && da <= db { pk.p = la; pk.ent = Ent::Point } else if db <= one_mm { pk.p = lb; pk.ent = Ent::Point }
+        } }
+        Some(pk) }
     /// 선택한 노드 아래의 형상 노드들
     pub fn sel_items(&self) -> HashSet<usize> { let Some(m) = &self.m else { return Default::default() }; if self.sel.is_empty() { return Default::default() } m.prep.items.iter().copied().filter(|&i| { let mut k = Some(i); while let Some(x) = k { if self.sel.contains(&x) { return true } k = m.scene.nodes[x].parent } false }).collect() }
     pub fn node_box(&self, it: &HashSet<usize>) -> Vec<DVec3> { let Some(m) = &self.m else { return vec![] }; it.iter().filter(|i| self.worlds.len() > **i).flat_map(|&i| { let b = m.prep.mesh_bb[m.scene.nodes[i].mesh.unwrap()]; let w = self.worlds[i]; box_corners(b.0, b.1).map(|p| w.transform_point3(p.as_dvec3())) }).collect() }
@@ -120,7 +151,7 @@ impl App {
     pub fn each_sel(&mut self, f: impl Fn(&mut NodeSt)) { for i in self.sel.clone() { f(self.st.nodes.entry(i).or_default()) } }
     pub fn click(&mut self, pos: Pos2, md: Modifiers, now: f64) {
         match self.act.clone() { Act::None => { let h = self.pick(pos).map(|h| h.0); if !(md.ctrl || md.command) { self.sel.clear() } if let Some(i) = h { if !self.sel.insert(i) { self.sel.remove(&i); } self.reveal(i) } }
-            Act::Measure(k) => { let Some(p) = self.snap_at(pos) else { return }; self.picks.push(p); match ms::calc(k, &self.picks, self.set.center) { Ok(Some(r)) => { if self.m.as_ref().map(|m| m.unit_m.is_none()).unwrap_or(false) && !self.set.asked { self.dialog = Some(Dlg::Unit) } self.meas.push(Meas { r, text: String::new(), off: [0.; 2] }); self.picks.clear() } Ok(None) => {} Err(e) => { self.picks.pop(); self.say(e, true, now) } } }
+            Act::Measure(k) => { let Some(mut p) = self.snap_at(pos) else { return }; if !matches!(k, Kind::Radius) && matches!(p.ent, Ent::Circle { .. }) && !self.use_center_for(&p) { p.ent = Ent::Point } self.picks.push(p); match ms::calc(k, &self.picks, self.set.center) { Ok(Some(r)) => { if self.m.as_ref().map(|m| m.unit_m.is_none()).unwrap_or(false) && !self.set.asked { self.dialog = Some(Dlg::Unit) } self.meas.push(Meas { r, text: String::new(), off: [0.; 2] }); self.picks.clear() } Ok(None) => {} Err(e) => { self.picks.pop(); self.say(e, true, now) } } }
             Act::Note => if let Some((_, _, p, _)) = self.pick(pos) { self.notes.push(Note { p, text: String::new(), cam: self.keep(self.st.cam), off: [36., -36.] }); self.dialog = Some(Dlg::Note(self.notes.len() - 1)); self.act = Act::None },
             Act::CutFace(k) => if let Some((_, _, p, n)) = self.pick(pos) { if let Some(c) = self.st.cuts.get_mut(k) { c.n = n; c.p = p; c.flip = false } self.act = Act::None }, Act::Cut3(k, mut v) => if let Some(q) = self.snap_at(pos) { v.push(q.p); if v.len() == 3 { let n = (v[1] - v[0]).cross(v[2] - v[0]); if n.length() < 1e-12 { self.say("세 점이 한 줄에 있습니다. 다시 선택하세요.", true, now); self.act = Act::Cut3(k, vec![]) } else { let n = n.normalize(); if let Some(c) = self.st.cuts.get_mut(k) { c.n = n; c.p = v[0]; c.flip = false } self.act = Act::None } } else { self.act = Act::Cut3(k, v) } },
             Act::CamTarget => if let Some((_, _, p, _)) = self.pick(pos) { let mut c = self.st.cam; c.target = p; self.pivot = Some(p); self.act = Act::None; self.go(c, now) }, Act::CamFace => if let Some((_, _, p, n)) = self.pick(pos) { let mut c = self.st.cam; let u = if n.dot(self.up_axis()).abs() > 0.99 { self.st.cam.up() } else { self.up_axis() }; c.rot = iso_rot(n, u); c.target = p; self.act = Act::None; self.go(c, now) } } }

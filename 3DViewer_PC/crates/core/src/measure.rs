@@ -17,12 +17,23 @@ fn eig_min(m: DMat3) -> DVec3 { let mut a = [[m.x_axis.x, m.y_axis.x, m.z_axis.x
     for _ in 0..24 { for (p, q) in [(0, 1), (0, 2), (1, 2)] { if a[p][q] == 0. { continue } let t: f64 = (a[q][q] - a[p][p]) / (2. * a[p][q]); let t = t.signum() / (t.abs() + (t * t + 1.).sqrt()); let t = if t == 0. { 1. } else { t }; let c = 1. / (t * t + 1.).sqrt(); let s = t * c; for k in 0..3 { let (x, y) = (a[k][p], a[k][q]); a[k][p] = c * x - s * y; a[k][q] = s * x + c * y } for k in 0..3 { let (x, y) = (a[p][k], a[q][k]); a[p][k] = c * x - s * y; a[q][k] = s * x + c * y } for r in v.iter_mut() { let (x, y) = (r[p], r[q]); r[p] = c * x - s * y; r[q] = s * x + c * y } } }
     let i = if a[0][0] <= a[1][1] && a[0][0] <= a[2][2] { 0 } else if a[1][1] <= a[2][2] { 1 } else { 2 }; DVec3::new(v[0][i], v[1][i], v[2][i]).normalize_or(DVec3::Z) }
 fn seg_near(p: DVec3, a: DVec3, b: DVec3) -> DVec3 { let d = b - a; let t = ((p - a).dot(d) / d.length_squared().max(1e-300)).clamp(0., 1.); a + d * t }
-/// 이어진 모서리를 따라가며 원호인지 확인한다.
-fn edge_circle(m: &Mesh, t: &Topo, e: u32, w: &DMat4) -> Option<Ent> {
+/// 이어진 모서리를 따라가며 원호인지 확인한다. 원호면 (Circle, 열린 원호의 양 끝점)을 돌려준다.
+fn edge_circle(m: &Mesh, t: &Topo, e: u32, w: &DMat4) -> Option<(Ent, Option<[DVec3; 2]>)> {
     let q = |i: u32| w.transform_point3(m.pos[i as usize].as_dvec3()); let [a, b] = t.sharp[e as usize]; let l0 = q(a).distance(q(b)); let mut chain = std::collections::VecDeque::from([a, b]); let mut closed = false;
     for fwd in [true, false] { loop { if chain.len() > 720 { break } let n = chain.len(); let (cur, prev) = if fwd { (chain[n - 1], chain[n - 2]) } else { (chain[0], chain[1]) }; let d = (q(cur) - q(prev)).normalize_or_zero(); let mut best = None; for &i in t.at.get(&cur)? { let [x, y] = t.sharp[i as usize]; let nx = if x == cur { y } else { x }; if nx == prev { continue } let s = q(nx) - q(cur); let c = s.normalize_or_zero().dot(d); let l = s.length(); if c > 0.7 && l < l0 * 2.2 && l > l0 * 0.4 && best.map(|b: (f64, u32)| c > b.0).unwrap_or(true) { best = Some((c, nx)) } } let Some((_, nx)) = best else { break }; if nx == chain[0] || nx == chain[n - 1] { closed = true; break } if chain.contains(&nx) { break } if fwd { chain.push_back(nx) } else { chain.push_front(nx) } } if closed { break } }
     // 원호가 직선으로 이어지면 끝을 줄여 가며 맞춘다
-    let mut p: Vec<DVec3> = chain.iter().map(|&i| q(i)).collect(); let k0 = chain.iter().position(|&x| x == a).unwrap_or(0); let (mut lo, mut hi) = (0, p.len()); for _ in 0..12 { let s = &p[lo..hi]; if s.len() < 5 { return None } let (c, n, r, er) = circle_fit(s, None)?; if er < r * 0.012 && r < l0 * 200. { return Some(Ent::Circle { c, n, r, cyl: false, exact: false }) } let mid = k0.clamp(lo, hi - 1); let (x, y) = (mid - lo, hi - mid); if x > y { lo += (x + 1) / 2 } else { hi -= (y + 1) / 2 } } p.clear(); None }
+    let mut p: Vec<DVec3> = chain.iter().map(|&i| q(i)).collect(); let k0 = chain.iter().position(|&x| x == a).unwrap_or(0); let (mut lo, mut hi) = (0, p.len()); for _ in 0..12 { let s = &p[lo..hi]; if s.len() < 5 { return None } let (c, n, r, er) = circle_fit(s, None)?; if er < r * 0.012 && r < l0 * 200. { let ends = if closed { None } else { Some([s[0], s[s.len() - 1]]) }; return Some((Ent::Circle { c, n, r, cyl: false, exact: false }, ends)) } let mid = k0.clamp(lo, hi - 1); let (x, y) = (mid - lo, hi - mid); if x > y { lo += (x + 1) / 2 } else { hi -= (y + 1) / 2 } } p.clear(); None }
+/// 곡선 중간의 분할 꼭짓점이 아닌, 진짜 끝점(분기점·꺾임점·모서리 끝)인지 판별한다.
+fn is_corner(m: &Mesh, t: &Topo, v: u32, w: &DMat4) -> bool {
+    let Some(es) = t.at.get(&v) else { return true };
+    if es.len() != 2 { return true }
+    let q = |i: u32| w.transform_point3(m.pos[i as usize].as_dvec3());
+    let p = q(v);
+    let o = |e: u32| { let [x, y] = t.sharp[e as usize]; q(if x == v { y } else { x }) };
+    let d0 = (o(es[0]) - p).normalize_or_zero();
+    let d1 = (p - o(es[1])).normalize_or_zero();
+    d0.dot(d1) < 0.85
+}
 /// 집은 면에서 이어진 매끄러운 영역
 pub fn region(m: &Mesh, t: &Topo, tri: u32, max: usize) -> Vec<u32> { let mut seen = std::collections::HashSet::from([tri]); let mut st = std::collections::VecDeque::from([tri]); let mut o = vec![]; while let Some(i) = st.pop_front() { o.push(i); if o.len() >= max { break } for j in t.adj[i as usize] { if j != u32::MAX && (j as usize) < m.tris.len() && seen.insert(j) { st.push_back(j) } } } o }
 fn face_ent(m: &Mesh, t: &Topo, tri: u32, w: &DMat4) -> Ent {
@@ -37,10 +48,16 @@ pub fn snap(m: &Mesh, t: &Topo, w: &DMat4, node: usize, tri: u32, hit: DVec3, to
     let iw = w.inverse(); let lp = iw.transform_point3(hit).as_vec3(); let sc = (w.x_axis.truncate().length()).max(1e-300); let lt = (tol / sc) as f32; let mut be: Option<(f32, u32)> = None; let mut bv: Option<(f32, u32)> = None;
     for (i, e) in t.sharp.iter().enumerate() { let (a, b) = (m.pos[e[0] as usize], m.pos[e[1] as usize]); let d = b - a; let k = ((lp - a).dot(d) / d.length_squared().max(1e-30)).clamp(0., 1.); let q = (a + d * k).distance(lp); if q < lt { if be.map(|x| q < x.0).unwrap_or(true) { be = Some((q, i as u32)) } for v in e { let q = m.pos[*v as usize].distance(lp); if q < lt && bv.map(|x| q < x.0).unwrap_or(true) { bv = Some((q, *v)) } } } }
     let q = |i: u32| w.transform_point3(m.pos[i as usize].as_dvec3());
-    if s.vertex { if let Some((_, v)) = bv { // 원호 중간의 꼭짓점은 원을 먼저 고른다
-        let arc = s.circle && be.and_then(|e| edge_circle(m, t, e.1, w)).is_some(); if !arc { return Pick { p: q(v), node, ent: Ent::Point } } } }
-    if let Some((_, e)) = be { let [a, b] = t.sharp[e as usize]; let (a, b) = (q(a), q(b)); if s.circle { if let Some(c) = edge_circle(m, t, e, w) { return Pick { p: seg_near(hit, a, b), node, ent: c } } } if s.edge { // 같은 방향으로 이어진 조각을 한 모서리로 합친다
-        let d = (b - a).normalize_or_zero(); let grow = |mut cur: u32, d: DVec3| { let mut p = q(cur); for _ in 0..4096 { let Some(n) = t.at.get(&cur).and_then(|v| v.iter().map(|&i| t.sharp[i as usize]).map(|[x, y]| if x == cur { y } else { x }).find(|&n| (q(n) - p).normalize_or_zero().dot(d) > 0.99999)) else { break }; cur = n; p = q(n) } p }; let [i, j] = t.sharp[e as usize]; return Pick { p: seg_near(hit, a, b), node, ent: Ent::Line { a: grow(i, -d), b: grow(j, d) } } } }
+    if s.vertex { if let Some((_, v)) = bv { // 진짜 끝점(분기점·꺾임점)은 우선 선택하고, 부드러운 곡선 중간 분할점은 곡선/모서리를 먼저 고른다
+        let corner = is_corner(m, t, v, w);
+        let arc = s.circle && be.and_then(|e| edge_circle(m, t, e.1, w)).is_some();
+        if corner && (!arc || !s.circle) { return Pick { p: q(v), node, ent: Ent::Point } }
+    } }
+    if let Some((_, e)) = be { let [a, b] = t.sharp[e as usize]; let (a, b) = (q(a), q(b)); let sp = seg_near(hit, a, b); if s.circle { if let Some((c, ends)) = edge_circle(m, t, e, w) {
+        if s.vertex { if let Some([e0, e1]) = ends { let d0 = sp.distance(e0); let d1 = sp.distance(e1); if d0 <= tol && d0 <= d1 { return Pick { p: e0, node, ent: Ent::Point } } else if d1 <= tol { return Pick { p: e1, node, ent: Ent::Point } } } }
+        return Pick { p: sp, node, ent: c }
+    } } if s.edge { // 같은 방향으로 이어진 조각을 한 모서리로 합친다
+        let d = (b - a).normalize_or_zero(); let grow = |mut cur: u32, d: DVec3| { let mut p = q(cur); for _ in 0..4096 { let Some(n) = t.at.get(&cur).and_then(|v| v.iter().map(|&i| t.sharp[i as usize]).map(|[x, y]| if x == cur { y } else { x }).find(|&n| (q(n) - p).normalize_or_zero().dot(d) > 0.99999)) else { break }; cur = n; p = q(n) } p }; let [i, j] = t.sharp[e as usize]; return Pick { p: sp, node, ent: Ent::Line { a: grow(i, -d), b: grow(j, d) } } } }
     if s.face || s.circle { let f = face_ent(m, t, tri, w); if matches!(f, Ent::Circle { .. }) || s.face { return Pick { p: hit, node, ent: f } } } Pick { p: hit, node, ent: Ent::Point } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)] pub enum Kind { Dist, Perp, Radius, Angle, Faces }
