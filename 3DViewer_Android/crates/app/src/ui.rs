@@ -102,7 +102,7 @@ impl App {
         let rect = ui.available_rect_before_wrap();
         ui.painter().rect_filled(rect, 0., Color32::from_rgb(18, 20, 24));
         let hdr = Color32::from_rgb(30, 128, 62);
-        let tabs = ["전체", "STP", "STL", "3DPDF", "GLB", "OBJ", "U3D"];
+        let tabs = ["전체", "STP", "STL", "PDF", "GLB", "OBJ", "U3D"];
         let nav_h = 48.0;
 
         // 1. 상단 녹색 헤더 + 7개 탭 균등 배치
