@@ -3,7 +3,7 @@ import android.app.*; import android.content.*; import android.content.pm.Packag
 /** 파일 고르기·저장·한글 입력창만 맡고 나머지는 모두 네이티브 코드가 처리한다. */
 public class Main extends NativeActivity {
   static { System.loadLibrary("v3d_app"); }
-  static native void nFile(String name, String path); static native void nMsg(String text, boolean err); static native void nText(long id, String text); static native void nInset(float l, float t, float r, float b); static native void nScan(String json, boolean perm);
+  static native void nFile(String name, String path); static native void nMsg(String text, boolean err); static native void nText(long id, String text); static native void nInset(float l, float t, float r, float b); static native void nScan(String json, boolean perm); static native void nPerm(boolean perm);
   /** 저장할 내용이 잠시 머무는 곳. 저장 창이 떠 있는 동안 앱이 메모리에서 내려가도 이어서 저장할 수 있게 자리를 고정한다. */
   private File out() { return new File(getFilesDir(), "out.tmp"); }
   private static boolean swept;
@@ -103,6 +103,7 @@ public class Main extends NativeActivity {
   public void scan() {
     boolean p = hasPerm();
     lastPerm = p;
+    nPerm(p);
     if (!p) { nScan("[]", false); return; }
     new Thread(() -> {
       List<File> found = new ArrayList<>();
@@ -149,6 +150,153 @@ public class Main extends NativeActivity {
       sb.append(']');
       nScan(sb.toString(), true);
     }).start();
+  }
+  private interface DirPick { void onPick(File dir); }
+  private void pickTargetFolder(String title, File startDir, String actionLabel, DirPick cb) {
+    File root = Environment.getExternalStorageDirectory();
+    File cur0 = (startDir != null && startDir.exists() && startDir.isDirectory()) ? startDir : root;
+    final File[] cur = { cur0 };
+    final Runnable[] show = new Runnable[1];
+    show[0] = () -> {
+      File dir = cur[0];
+      String rel = dir.getAbsolutePath().startsWith(root.getAbsolutePath()) ? dir.getAbsolutePath().substring(root.getAbsolutePath().length()) : dir.getAbsolutePath();
+      if (rel.isEmpty()) rel = "/";
+      File[] raw = dir.listFiles();
+      List<File> subs = new ArrayList<>();
+      if (raw != null) for (File x : raw) if (x.isDirectory() && !x.getName().startsWith(".")) subs.add(x);
+      subs.sort((a, b) -> a.getName().toLowerCase(Locale.ROOT).compareTo(b.getName().toLowerCase(Locale.ROOT)));
+      List<String> labels = new ArrayList<>();
+      List<File> targets = new ArrayList<>();
+      if (!dir.getAbsolutePath().equals(root.getAbsolutePath()) && dir.getParentFile() != null) {
+        labels.add("▲ 상위 폴더로"); targets.add(dir.getParentFile());
+      }
+      for (File sd : subs) { labels.add("📁 " + sd.getName()); targets.add(sd); }
+      if (labels.isEmpty()) labels.add("(하위 폴더 없음)");
+      new AlertDialog.Builder(this)
+        .setTitle(title + "\n" + rel)
+        .setItems(labels.toArray(new String[0]), (d, which) -> { if (which >= 0 && which < targets.size()) { cur[0] = targets.get(which); show[0].run(); } })
+        .setPositiveButton(actionLabel, (d, w) -> cb.onPick(cur[0]))
+        .setNegativeButton("취소", null).show();
+    };
+    show[0].run();
+  }
+  private static void copyFile(File src, File dst) throws IOException {
+    try (InputStream in = new FileInputStream(src); OutputStream o = new FileOutputStream(dst)) { copy(in, o); }
+  }
+  private static File uniqueFile(File dir, String name, String suffix) {
+    File to = new File(dir, name);
+    if (!to.exists()) return to;
+    int dot = name.lastIndexOf('.');
+    String base = dot > 0 ? name.substring(0, dot) : name;
+    String ext = dot > 0 ? name.substring(dot) : "";
+    int n = 1;
+    to = new File(dir, base + " (" + suffix + ")" + ext);
+    while (to.exists()) { n++; to = new File(dir, base + " (" + suffix + " " + n + ")" + ext); }
+    return to;
+  }
+  /** 파일 일괄 작업: 1=복사, 2=이동, 3=삭제, 4=공유 */
+  public void fileOp(int op, String pathsJoined) {
+    List<File> files = new ArrayList<>();
+    for (String p : pathsJoined.split("\n")) {
+      String t = p.trim();
+      if (!t.isEmpty()) { File f = new File(t); if (f.exists()) files.add(f); }
+    }
+    if (files.isEmpty()) { nMsg("선택한 파일을 찾을 수 없습니다.", true); return; }
+    runOnUiThread(() -> {
+      if (op == 1) {
+        String title = files.size() == 1 ? "복사할 폴더 선택" : files.size() + "개 파일 복사할 폴더 선택";
+        pickTargetFolder(title, files.get(0).getParentFile(), "여기에 복사", dest -> new Thread(() -> {
+          List<String> touched = new ArrayList<>();
+          int ok = 0;
+          for (File f : files) {
+            File to = uniqueFile(dest, f.getName(), "복사본");
+            try { copyFile(f, to); touched.add(to.getAbsolutePath()); ok++; } catch (Exception e) { to.delete(); }
+          }
+          if (!touched.isEmpty()) android.media.MediaScannerConnection.scanFile(this, touched.toArray(new String[0]), null, null);
+          if (ok > 0) { nMsg(ok + "개 파일을 '" + dest.getName() + "' 폴더에 복사했습니다.", false); scan(); }
+          else nMsg("복사하지 못했습니다.", true);
+        }).start());
+      } else if (op == 2) {
+        String title = files.size() == 1 ? "이동할 폴더 선택" : files.size() + "개 파일 이동할 폴더 선택";
+        pickTargetFolder(title, files.get(0).getParentFile(), "여기로 이동", dest -> new Thread(() -> {
+          List<String> touched = new ArrayList<>();
+          int ok = 0;
+          for (File f : files) {
+            if (f.getParentFile() != null && dest.getAbsolutePath().equals(f.getParentFile().getAbsolutePath())) continue;
+            File to = uniqueFile(dest, f.getName(), "이동");
+            boolean moved = false;
+            try {
+              if (f.renameTo(to)) moved = true;
+              else { copyFile(f, to); f.delete(); moved = true; }
+            } catch (Exception e) { to.delete(); }
+            if (moved) { touched.add(f.getAbsolutePath()); touched.add(to.getAbsolutePath()); ok++; }
+          }
+          if (!touched.isEmpty()) android.media.MediaScannerConnection.scanFile(this, touched.toArray(new String[0]), null, null);
+          if (ok > 0) { nMsg(ok + "개 파일을 '" + dest.getName() + "' 폴더로 이동했습니다.", false); scan(); }
+          else nMsg("이동할 파일이 없거나 이동하지 못했습니다.", true);
+        }).start());
+      } else if (op == 3) {
+        String msg = files.size() == 1 ? "'" + files.get(0).getName() + "'을(를) 삭제할까요?\n삭제한 파일은 되살릴 수 없습니다." : "선택한 " + files.size() + "개 파일을 삭제할까요?\n삭제한 파일은 되살릴 수 없습니다.";
+        new AlertDialog.Builder(this).setTitle("파일 삭제").setMessage(msg)
+          .setPositiveButton("삭제", (d, w) -> new Thread(() -> {
+            List<String> touched = new ArrayList<>();
+            int ok = 0;
+            for (File f : files) if (f.delete()) { touched.add(f.getAbsolutePath()); ok++; }
+            if (!touched.isEmpty()) android.media.MediaScannerConnection.scanFile(this, touched.toArray(new String[0]), null, null);
+            if (ok > 0) { nMsg(ok + "개 파일을 삭제했습니다.", false); scan(); }
+            else nMsg("삭제하지 못했습니다.", true);
+          }).start())
+          .setNegativeButton("취소", null).show();
+      } else if (op == 4) {
+        try {
+          ArrayList<Uri> uris = new ArrayList<>();
+          for (File f : files) uris.add(ShareProvider.uriFor(f));
+          Intent i;
+          if (uris.size() == 1) {
+            i = new Intent(Intent.ACTION_SEND);
+            i.setType(kind(files.get(0).getName()));
+            i.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+          } else {
+            i = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            i.setType("*/*");
+            i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+          }
+          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+          startActivity(Intent.createChooser(i, "공유"));
+        } catch (Exception e) { nMsg("공유하지 못했습니다: " + why(e), true); }
+      }
+    });
+  }
+  public static class ShareProvider extends ContentProvider {
+    private static final Map<String, File> MAP = Collections.synchronizedMap(new LinkedHashMap<String, File>(64, 0.75f, true) {
+      @Override protected boolean removeEldestEntry(Map.Entry<String, File> e) { return size() > 128; }
+    });
+    static Uri uriFor(File f) {
+      String id = Long.toHexString(System.nanoTime()) + "_" + Math.abs(f.getAbsolutePath().hashCode());
+      MAP.put(id, f);
+      return new Uri.Builder().scheme("content").authority("kr.roc.v3d.fileprovider").appendPath(id).appendPath(f.getName()).build();
+    }
+    private File resolve(Uri u) { List<String> seg = u.getPathSegments(); return seg.isEmpty() ? null : MAP.get(seg.get(0)); }
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri u) { File f = resolve(u); return f != null ? kind(f.getName()) : "application/octet-stream"; }
+    @Override public android.os.ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
+      File f = resolve(u); if (f == null || !f.exists()) throw new FileNotFoundException();
+      return android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+    @Override public Cursor query(Uri u, String[] proj, String sel, String[] sa, String sort) {
+      File f = resolve(u); if (f == null) return null;
+      String[] cols = proj != null ? proj : new String[]{ OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
+      android.database.MatrixCursor mc = new android.database.MatrixCursor(cols);
+      Object[] row = new Object[cols.length];
+      for (int i = 0; i < cols.length; i++) {
+        if (OpenableColumns.DISPLAY_NAME.equals(cols[i])) row[i] = f.getName();
+        else if (OpenableColumns.SIZE.equals(cols[i])) row[i] = f.length();
+      }
+      mc.addRow(row); return mc;
+    }
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] a) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
   }
   public void back() { runOnUiThread(() -> moveTaskToBack(true)); }
   private void take(Intent i) { if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; Uri u = i.getData(); if (u == null && Intent.ACTION_SEND.equals(i.getAction())) u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) read(u); }

@@ -25,6 +25,13 @@ pub fn conf_load() -> Option<String> { std::fs::read_to_string(dir().join("set.j
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)] pub struct ScanItem { pub name: String, pub path: String, pub dir: String, pub ext: String, pub size: u64, pub mtime: i64 }
 #[derive(Clone, Default)] pub struct ScanState { pub items: Vec<ScanItem>, pub perm: bool, pub loading: bool, pub started: bool }
 pub static SCAN: Mutex<ScanState> = Mutex::new(ScanState { items: Vec::new(), perm: false, loading: false, started: false });
+#[no_mangle] extern "system" fn Java_kr_roc_v3d_Main_nPerm(_: JNIEnv, _: JClass, perm: jboolean) {
+    let mut g = SCAN.lock().unwrap();
+    g.perm = perm != 0;
+    if !g.perm { g.loading = false; }
+    g.started = true;
+    crate::platform::wake();
+}
 #[no_mangle] extern "system" fn Java_kr_roc_v3d_Main_nScan(mut e: JNIEnv, _: JClass, json: JString, perm: jboolean) {
     let j = s(&mut e, &json);
     let mut items: Vec<ScanItem> = serde_json::from_str(&j).unwrap_or_default();
@@ -33,13 +40,31 @@ pub static SCAN: Mutex<ScanState> = Mutex::new(ScanState { items: Vec::new(), pe
         if it.ext != "3DPDF" { return true }
         std::fs::read(&it.path).ok().and_then(|b| v3d_core::doc::open(&it.name, b).ok()).map(|m| !m.is_empty()).unwrap_or(false)
     });
+    if perm != 0 { if let Ok(s) = serde_json::to_string(&items) { let _ = std::fs::write(dir().join("scan_cache.json"), s); } }
     let mut g = SCAN.lock().unwrap();
     g.items = items; g.perm = perm != 0; g.loading = false; g.started = true;
     crate::platform::wake();
 }
 pub fn scan() {
-    { let mut g = SCAN.lock().unwrap(); g.loading = true; g.started = true; }
+    {
+        let mut g = SCAN.lock().unwrap();
+        if g.items.is_empty() {
+            if let Ok(s) = std::fs::read_to_string(dir().join("scan_cache.json")) {
+                if let Ok(cached) = serde_json::from_str::<Vec<ScanItem>>(&s) {
+                    if !cached.is_empty() { g.items = cached; g.perm = true; }
+                }
+            }
+        }
+        g.loading = true; g.started = true;
+    }
     call(|e, a| e.call_method(a, "scan", "()V", &[]).map(|_| ()));
+}
+pub fn file_op(op: i32, paths: &[String]) {
+    let joined = paths.join("\n");
+    call(|e, a| {
+        let s = e.new_string(&joined)?;
+        e.call_method(a, "fileOp", "(ILjava/lang/String;)V", &[JValue::Int(op), JValue::Object(&s)]).map(|_| ())
+    });
 }
 pub fn req_perm() { call(|e, a| e.call_method(a, "reqPerm", "()V", &[]).map(|_| ())); }
 pub fn open_local(path: String) {
