@@ -22,4 +22,48 @@ pub fn back() { call(|e, a| e.call_method(a, "back", "()V", &[]).map(|_| ())) }
 pub fn full(on: bool) { call(|e, a| e.call_method(a, "full", "(Z)V", &[JValue::Bool(on as u8)]).map(|_| ())) }
 pub fn auto_save(k: &str, d: &[u8]) -> bool { let (p, t) = (work(k), dir().join("work.tmp")); std::fs::write(&t, d).and_then(|_| std::fs::rename(&t, p)).is_ok() } pub fn auto_load(k: &str) -> Option<Vec<u8>> { std::fs::read(work(k)).ok() }
 pub fn conf_load() -> Option<String> { std::fs::read_to_string(dir().join("set.json")).ok() } pub fn conf_save(s: &str) { let _ = std::fs::write(dir().join("set.json"), s); }
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)] pub struct ScanItem { pub name: String, pub path: String, pub dir: String, pub ext: String, pub size: u64, pub mtime: i64 }
+#[derive(Clone, Default)] pub struct ScanState { pub items: Vec<ScanItem>, pub perm: bool, pub loading: bool, pub started: bool }
+pub static SCAN: Mutex<ScanState> = Mutex::new(ScanState { items: Vec::new(), perm: false, loading: false, started: false });
+#[no_mangle] extern "system" fn Java_kr_roc_v3d_Main_nScan(mut e: JNIEnv, _: JClass, json: JString, perm: jboolean) {
+    let j = s(&mut e, &json);
+    let mut items: Vec<ScanItem> = serde_json::from_str(&j).unwrap_or_default();
+    // 3DPDF 후보 파일은 실제 Rust 3D PDF 파서로 3D 모델(U3D/PRC)이 들어 있는지 100% 검증해 일반 PDF를 완전 제외한다.
+    items.retain(|it| {
+        if it.ext != "3DPDF" { return true }
+        std::fs::read(&it.path).ok().and_then(|b| v3d_core::doc::open(&it.name, b).ok()).map(|m| !m.is_empty()).unwrap_or(false)
+    });
+    let mut g = SCAN.lock().unwrap();
+    g.items = items; g.perm = perm != 0; g.loading = false; g.started = true;
+    crate::platform::wake();
+}
+pub fn scan() {
+    { let mut g = SCAN.lock().unwrap(); g.loading = true; g.started = true; }
+    call(|e, a| e.call_method(a, "scan", "()V", &[]).map(|_| ()));
+}
+pub fn req_perm() { call(|e, a| e.call_method(a, "reqPerm", "()V", &[]).map(|_| ())); }
+pub fn open_local(path: String) {
+    std::thread::spawn(move || {
+        let p = std::path::PathBuf::from(&path);
+        match std::fs::read(&p) {
+            Ok(mut data) => {
+                if p.extension().map(|e| e.eq_ignore_ascii_case("obj")).unwrap_or(false) {
+                    let h = String::from_utf8_lossy(&data[..data.len().min(65536)]).into_owned();
+                    for l in h.lines().filter_map(|l| l.trim().strip_prefix("mtllib ")) {
+                        if let Some(n) = std::path::Path::new(l.trim()).file_name() {
+                            if let Ok(b) = std::fs::read(p.with_file_name(n)) { data.push(b'\n'); data.extend(b); }
+                        }
+                    }
+                }
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "모델".into());
+                push(Ev::File(File { path: Some(format!("{name}|{}", data.len())), name, data }));
+            }
+            Err(e) => push(Ev::Error(format!("파일을 열지 못했습니다: {e}"))),
+        }
+    });
+}
+pub fn favs_load() -> Vec<String> { std::fs::read_to_string(dir().join("favs.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
+pub fn favs_save(v: &[String]) { if let Ok(s) = serde_json::to_string(v) { let _ = std::fs::write(dir().join("favs.json"), s); } }
+pub fn recent_load() -> Vec<String> { std::fs::read_to_string(dir().join("recent.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
+pub fn recent_save(v: &[String]) { if let Ok(s) = serde_json::to_string(v) { let _ = std::fs::write(dir().join("recent.json"), s); } }
 pub fn open_acrobat(_: &str) -> bool { false } pub fn open_path(_: &str) {}

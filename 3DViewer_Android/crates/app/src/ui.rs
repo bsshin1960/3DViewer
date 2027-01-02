@@ -18,6 +18,8 @@ impl App {
         let ctx = ui.ctx().clone(); let now = ctx.input(|i| i.time); let nar = ui.available_width() < 720.; let land = nar && ui.available_width() > ui.available_height() * 1.2; self.keys(&ctx, now);
         for f in ctx.input(|i| i.raw.dropped_files.clone()) { drop_file(f) }
         if self.extra.bare && self.m.is_some() { CentralPanel::default().frame(Frame::NONE).show(ui, |ui| self.viewport(ui)); let r = self.vrect; Area::new(Id::new("bare")).fixed_pos(r.left_top() + vec2(8., 8.)).show(&ctx, |ui| if small(ui, "x", "원래 화면으로 돌아가기").clicked() { self.bare(&ctx, false) }); self.dialogs(&ctx, now); return }
+        let port_home = cfg!(target_os = "android") && self.m.is_none() && ui.available_width() <= ui.available_height();
+        if port_home { CentralPanel::default().frame(Frame::NONE).show(ui, |ui| self.android_home(ui)); self.dialogs(&ctx, now); return }
         if self.shot.is_none() || self.extra.shot_ui { Panel::top("bar").resizable(false).show(ui, |ui| { ui.add_space(2.); self.toolbar(ui, nar, now); ui.add_space(2.) }); if !cfg!(target_os = "android") { Panel::bottom("status").resizable(false).show(ui, |ui| self.status(ui, nar)); } }
         if self.m.is_some() { let rs = self.side != Side::None; let ls = self.left && !(land && rs);
             if nar && !land { if ls || rs { let h = ui.available_height(); Panel::bottom("sheet").resizable(true).default_size(h * 0.42).size_range(120.0..=(h * 0.75).max(121.)).show(ui, |ui| if rs { self.side_ui(ui, now) } else { self.left_ui(ui, now) }); } }
@@ -50,7 +52,7 @@ impl App {
     /// 가로 화면 누르기: 두 번 연속 누르면 메뉴를 켜고, 한 번 누르면 떠 있는 메뉴와 선택을 끈다. 작은 메뉴를 닫는 누르기는 세지 않는다
     pub fn imm_tap(&mut self, ctx: &Context, p: Pos2, now: f64) { let last = self.extra.imm.last.take(); if self.extra.imm.held || Popup::is_any_open(ctx) { return } if self.extra.imm.menu { self.extra.imm.at = now; if !self.cube_click(p, now) { self.extra.imm.menu = false; self.sel.clear() } } else if last.is_some_and(|(t, q)| now - t < 0.45 && q.distance(p) < 50.) { self.extra.imm.at = now; self.extra.imm.menu = true } else { self.extra.imm.last = Some((now, p)); self.sel.clear() } }
     pub fn bare(&mut self, ctx: &Context, on: bool) { self.extra.bare = on; #[cfg(not(any(target_arch = "wasm32", target_os = "android")))] { ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if on { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal })); if on { ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(560., 420.))) } else { ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(1280., 800.))) } } let _ = ctx; }
-    fn keys(&mut self, ctx: &Context, now: f64) { let hk = |m, k| ctx.input_mut(|i| i.consume_key(m, k)); #[cfg(target_os = "android")] if hk(Modifiers::NONE, Key::BrowserBack) { if Popup::is_any_open(ctx) { Popup::close_all(ctx) } else if self.dialog.is_some() { self.dialog = None } else if self.act != Act::None { if self.extra.imm.on && matches!(self.act, Act::Measure(_)) && self.side == Side::Measure { self.side = Side::None } self.act = Act::None; self.picks.clear() } else if self.extra.bare && !self.extra.imm.on { self.bare(ctx, false) } else if self.side != Side::None { self.side = Side::None } else if self.left && self.m.is_some() { self.left = false } else if self.extra.imm.menu { self.extra.imm.menu = false } else { pf::back() } } let c = Modifiers::COMMAND; if hk(c, Key::O) { pf::open("pdf") } if hk(c, Key::S) { self.save_work() } if ctx.memory(|m| m.focused().is_some()) { return } if hk(c | Modifiers::SHIFT, Key::Z) || hk(c, Key::Y) { self.do_undo(true) } if hk(c, Key::Z) { self.do_undo(false) } if self.m.is_none() { return }
+    fn keys(&mut self, ctx: &Context, now: f64) { let hk = |m, k| ctx.input_mut(|i| i.consume_key(m, k)); #[cfg(target_os = "android")] if hk(Modifiers::NONE, Key::BrowserBack) { if Popup::is_any_open(ctx) { Popup::close_all(ctx) } else if self.dialog.is_some() { self.dialog = None } else if self.act != Act::None { if self.extra.imm.on && matches!(self.act, Act::Measure(_)) && self.side == Side::Measure { self.side = Side::None } self.act = Act::None; self.picks.clear() } else if self.extra.bare && !self.extra.imm.on { self.bare(ctx, false) } else if self.side != Side::None { self.side = Side::None } else if self.left && self.m.is_some() { self.left = false } else if self.extra.imm.menu { self.extra.imm.menu = false } else if self.m.is_some() { self.m = None; self.models.clear(); self.name.clear(); self.path = None; self.fail = None; self.side = Side::None; self.left = false; } else if self.extra.home.folder.is_some() { self.extra.home.folder = None } else if self.extra.home.searching { self.extra.home.searching = false; self.extra.home.query.clear() } else { pf::back() } } let c = Modifiers::COMMAND; if hk(c, Key::O) { pf::open("pdf") } if hk(c, Key::S) { self.save_work() } if ctx.memory(|m| m.focused().is_some()) { return } if hk(c | Modifiers::SHIFT, Key::Z) || hk(c, Key::Y) { self.do_undo(true) } if hk(c, Key::Z) { self.do_undo(false) } if self.m.is_none() { return }
         if hk(Modifiers::NONE, Key::Escape) { if self.act != Act::None { self.act = Act::None; self.picks.clear() } else if self.extra.bare { self.bare(ctx, false) } else { self.sel.clear() } } if hk(Modifiers::NONE, Key::F) { self.fit(true, now) } if hk(Modifiers::NONE, Key::H) { self.hide_sel() } if hk(Modifiers::NONE, Key::I) { self.isolate() } if hk(Modifiers::SHIFT, Key::H) { self.show_all() } if hk(Modifiers::NONE, Key::Home) { self.home(now) } if hk(Modifiers::NONE, Key::PageUp) { self.step_view(-1, now) } if hk(Modifiers::NONE, Key::PageDown) { self.step_view(1, now) } if hk(Modifiers::NONE, Key::P) { self.st.cam.ortho = !self.st.cam.ortho } if hk(Modifiers::NONE, Key::M) { self.act = Act::Measure(Kind::Dist); self.side = Side::Measure } if hk(Modifiers::NONE, Key::C) { self.toggle_cut() } if hk(Modifiers::NONE, Key::F11) { self.full(ctx) } if hk(Modifiers::NONE, Key::Space) && self.anim_len() > 0. { self.playing = !self.playing } }
     pub fn anim_len(&self) -> f64 { self.m.as_ref().map(|m| m.anim_len).unwrap_or(0.) }
     fn full(&mut self, ctx: &Context) { #[cfg(target_arch = "wasm32")] { let _ = ctx; pf::fullscreen() } #[cfg(target_os = "android")] { let _ = ctx; self.extra.bare = !self.extra.bare } #[cfg(not(any(target_arch = "wasm32", target_os = "android")))] { let f = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)); ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!f)) } }
@@ -88,7 +90,210 @@ impl App {
     fn act_text(&self) -> Option<&'static str> { match &self.act { Act::None => None, Act::Measure(Kind::Radius) => Some("둥근 모서리나 원통을 누르세요"), Act::Measure(Kind::Perp) => Some(if self.picks.is_empty() { "기준 모서리나 면을 누르세요" } else { "잴 점을 누르세요" }), Act::Measure(_) => Some(if self.picks.is_empty() { if cfg!(target_os = "android") { "첫 번째 위치를 누르세요" } else { "첫 번째 위치를 누르세요 (Ctrl: 스냅 끄기)" } } else { if cfg!(target_os = "android") { "두 번째 위치를 누르세요 (뒤로 가기: 취소)" } else { "두 번째 위치를 누르세요 (Esc: 취소)" } }), Act::Note => Some("주석을 달 곳을 누르세요"), Act::CutFace(_) => Some("절단면을 맞출 면을 누르세요"), Act::Cut3(_, v) => Some(["첫 번째 점을 누르세요", "두 번째 점을 누르세요", "세 번째 점을 누르세요"][v.len().min(2)]), Act::CamTarget => Some("카메라가 바라볼 곳을 누르세요"), Act::CamFace => Some("정면으로 볼 면을 누르세요") } }
     fn status(&mut self, ui: &mut Ui, nar: bool) { ui.horizontal(|ui| { if let Some(m) = &self.m { let n = self.sel_items().len(); let act = self.act_text(); if let Some(a) = act { ui.label(RichText::new(a).strong().color(ui.visuals().selection.stroke.color)); } else if !nar { ui.label(&self.name); } let t = m.scene.tri_count(); let known = m.unit_m.is_some(); if n > 0 { ui.label(format!("선택 {n}개")); }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| { if !nar { ui.label(format!("{} · {}", pf::NAME, if self.lod_on && self.moving > 0. { "간략 표시 중" } else { self.st.mode.ko() })); ui.separator(); } ui.label(format!("삼각형 {}", comma(t))); ui.separator(); let u = if known { "" } else { " (단위 확인 필요)" }; if ui.add(Label::new(format!("단위 {}{u}", self.unit().1)).sense(Sense::click())).on_hover_text("눌러서 단위·축척 설정").clicked() { self.dialog = Some(Dlg::Unit) } }); } else { ui.label(match &self.busy { Some(b) => b.0.as_str(), None => "파일을 열어 주세요" }); } }); }
-    fn welcome(&mut self, ui: &mut Ui) { let busy = self.busy.clone(); ui.vertical_centered(|ui| { ui.add_space((ui.available_height() * 0.28).max(20.)); if let Some((t, _)) = busy { ui.add(Spinner::new().size(40.)); ui.add_space(10.); ui.label(RichText::new(t).size(16.)); return } let (r, _) = ui.allocate_exact_size(vec2(72., 72.), Sense::hover()); icons::draw(ui.painter(), r, "mode", ui.visuals().selection.stroke.color); ui.add_space(8.); ui.label(RichText::new("3D 뷰어").size(26.).strong()); if let Some(t) = &self.fail { ui.add_space(8.); ui.add(Label::new(RichText::new(t).size(14.).color(ui.visuals().error_fg_color)).wrap()); } ui.add_space(6.); if ui.add(Button::new(RichText::new("파일 열기").size(17.)).min_size(vec2(200., 46.))).clicked() { pf::open("pdf") }
+    #[cfg(target_os = "android")]
+    fn android_home(&mut self, ui: &mut Ui) {
+        if !self.extra.home.loaded {
+            self.extra.home.loaded = true;
+            self.extra.home.favs = pf::favs_load().into_iter().collect();
+            self.extra.home.recent = pf::recent_load();
+            pf::scan();
+        }
+        let scan = pf::SCAN.lock().unwrap().clone();
+        let rect = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(rect, 0., Color32::from_rgb(18, 20, 24));
+        let hdr = Color32::from_rgb(30, 128, 62);
+        let tabs = ["전체", "STP", "STL", "3DPDF", "GLB", "OBJ", "U3D"];
+        let nav_h = 48.0;
+
+        // 1. 상단 녹색 헤더 + 7개 탭 균등 배치
+        Frame::NONE.fill(hdr).show(ui, |ui| {
+            ui.set_width(rect.width());
+            ui.add_space(6.);
+            ui.horizontal(|ui| {
+                ui.add_space(12.);
+                if self.extra.home.searching {
+                    let w = (rect.width() - 68.).max(120.);
+                    field(ui, "hfind", &mut self.extra.home.query, "파일 이름 검색", 1, w);
+                    if ui.add(Button::new(RichText::new("×").size(18.).color(Color32::WHITE)).frame(false).min_size(vec2(34., 34.))).clicked() {
+                        self.extra.home.searching = false; self.extra.home.query.clear();
+                    }
+                } else {
+                    ui.label(RichText::new("3D 뷰어").size(20.).strong().color(Color32::WHITE));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add_space(8.);
+                        let (r_ref, q_ref) = ui.allocate_exact_size(vec2(36., 36.), Sense::click());
+                        icons::draw(ui.painter(), r_ref.shrink(7.), "redo", Color32::WHITE);
+                        if q_ref.clicked() { pf::scan() }
+                        let (r_src, q_src) = ui.allocate_exact_size(vec2(36., 36.), Sense::click());
+                        icons::draw(ui.painter(), r_src.shrink(7.), "zoom", Color32::WHITE);
+                        if q_src.clicked() { self.extra.home.searching = true }
+                    });
+                }
+            });
+            ui.add_space(4.);
+            // 7개 카테고리 탭 수평 균등 배치
+            let cell = rect.width() / tabs.len() as f32;
+            let (tr, _) = ui.allocate_exact_size(vec2(rect.width(), 36.), Sense::hover());
+            for (i, &t) in tabs.iter().enumerate() {
+                let cr = Rect::from_min_size(pos2(tr.left() + cell * i as f32, tr.top()), vec2(cell, 36.));
+                let resp = ui.interact(cr, ui.id().with(("htab", i)), Sense::click());
+                let act = self.extra.home.ext_tab == i;
+                let col = if act { Color32::WHITE } else { Color32::from_rgb(205, 238, 215) };
+                ui.painter().text(cr.center() - vec2(0., 2.), Align2::CENTER_CENTER, t, FontId::proportional(13.5), col);
+                if act {
+                    ui.painter().rect_filled(Rect::from_min_max(pos2(cr.left() + 6., cr.bottom() - 3.5), pos2(cr.right() - 6., cr.bottom())), 1.5, Color32::WHITE);
+                }
+                if resp.clicked() { self.extra.home.ext_tab = i; }
+            }
+        });
+
+        // 2. 중앙 본문 (남은 높이 - 하단 네비게이션 바)
+        let body_h = (ui.available_height() - nav_h).max(100.);
+        ui.allocate_ui_with_layout(vec2(rect.width(), body_h), Layout::top_down(Align::Min), |ui| {
+            if let Some((t, _)) = self.busy.clone() {
+                ui.vertical_centered(|ui| { ui.add_space(body_h * 0.32); ui.add(Spinner::new().size(40.)); ui.add_space(10.); ui.label(RichText::new(t).size(15.).color(Color32::WHITE)); });
+                return;
+            }
+            if let Some(t) = self.fail.clone() {
+                Frame::NONE.fill(Color32::from_rgb(90, 28, 28)).corner_radius(8.).inner_margin(10.).outer_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.set_width(rect.width() - 44.);
+                    ui.label(RichText::new(t).size(13.).color(Color32::WHITE));
+                });
+            }
+            if !scan.perm {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(body_h * 0.22);
+                    Frame::NONE.fill(Color32::from_rgb(30, 33, 39)).stroke(Stroke::new(1., Color32::from_rgb(52, 58, 68))).corner_radius(14.).inner_margin(20.).show(ui, |ui| {
+                        ui.set_width((rect.width() - 64.).min(340.));
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new("3D 파일 자동 찾기").size(18.).strong().color(Color32::WHITE));
+                            ui.add_space(8.);
+                            ui.label(RichText::new("휴대폰에 저장된 STP, STL, 3DPDF, GLB, OBJ, U3D 파일을\n자동으로 불러오려면 파일 접근 권한이 필요합니다.").size(13.5).color(Color32::from_rgb(185, 194, 208)));
+                            ui.add_space(16.);
+                            if ui.add(Button::new(RichText::new("파일 접근 권한 허용").size(15.).strong().color(Color32::WHITE)).fill(hdr).min_size(vec2(220., 44.))).clicked() { pf::req_perm() }
+                            ui.add_space(8.);
+                            if ui.add(Button::new(RichText::new("권한 없이 직접 열기").size(14.)).min_size(vec2(220., 38.))).clicked() { pf::open("pdf") }
+                        });
+                    });
+                });
+                return;
+            }
+            if scan.loading && scan.items.is_empty() {
+                ui.vertical_centered(|ui| { ui.add_space(body_h * 0.32); ui.add(Spinner::new().size(36.)); ui.add_space(10.); ui.label(RichText::new("3D 파일을 찾는 중...").size(14.5).color(Color32::from_rgb(200, 208, 220))); });
+                return;
+            }
+
+            let match_ext = |ext: &str, tab: usize| -> bool {
+                match tab { 0 => true, 1 => ext == "STP", 2 => ext == "STL", 3 => ext == "3DPDF", 4 => ext == "GLB", 5 => ext == "OBJ", 6 => ext == "U3D" || ext == "PRC", _ => true }
+            };
+            let q = self.extra.home.query.trim().to_lowercase();
+
+            // 파일 목록 필터링 (nav_tab: 0=홈, 1=즐겨찾기)
+            let mut list: Vec<pf::ScanItem> = scan.items.clone();
+            list.retain(|it| {
+                if !match_ext(&it.ext, self.extra.home.ext_tab) { return false }
+                if self.extra.home.nav_tab == 1 && !self.extra.home.favs.contains(&it.path) { return false }
+                if !q.is_empty() && !it.name.to_lowercase().contains(&q) { return false }
+                true
+            });
+
+            let mut open_path: Option<String> = None;
+            let mut toggle_fav: Option<String> = None;
+            ScrollArea::vertical().id_salt("h_files").auto_shrink([false, false]).show(ui, |ui| {
+                ui.add_space(8.);
+                if list.is_empty() {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(70.);
+                        let msg = if self.extra.home.nav_tab == 1 { "즐겨찾기한 파일이 없습니다." } else { "해당 형식의 3D 파일이 없습니다." };
+                        ui.label(RichText::new(msg).size(14.5).color(Color32::from_rgb(150, 158, 170)));
+                    });
+                }
+                for (idx, it) in list.iter().enumerate() {
+                    let (slot, _) = ui.allocate_exact_size(vec2(rect.width(), 74.), Sense::hover());
+                    let cr = Rect::from_min_max(pos2(slot.left() + 12., slot.top() + 3.), pos2(slot.right() - 12., slot.bottom() - 3.));
+                    let star_r = Rect::from_min_max(pos2(cr.right() - 48., cr.top()), cr.max);
+                    let card_r = Rect::from_min_max(cr.min, pos2(cr.right() - 48., cr.bottom()));
+                    let q_card = ui.interact(card_r, ui.id().with(("hc", idx)), Sense::click());
+                    let q_star = ui.interact(star_r, ui.id().with(("hs", idx)), Sense::click());
+
+                    let bg = if q_card.is_pointer_button_down_on() { Color32::from_rgb(42, 46, 54) } else { Color32::from_rgb(30, 33, 39) };
+                    ui.painter().rect(cr, 12., bg, Stroke::new(1., Color32::from_rgb(48, 52, 60)), StrokeKind::Inside);
+
+                    // 확장자 배지
+                    let bcol = match it.ext.as_str() {
+                        "STP" => Color32::from_rgb(36, 115, 220),
+                        "STL" => Color32::from_rgb(225, 120, 30),
+                        "3DPDF" => Color32::from_rgb(205, 48, 48),
+                        "GLB" => Color32::from_rgb(130, 75, 210),
+                        "OBJ" => Color32::from_rgb(25, 155, 150),
+                        _ => Color32::from_rgb(42, 158, 78),
+                    };
+                    let br = Rect::from_min_size(cr.left_top() + vec2(12., 11.), vec2(46., 46.));
+                    ui.painter().rect_filled(br, 7., bcol);
+                    ui.painter().add(Shape::convex_polygon(vec![pos2(br.right() - 11., br.top()), br.right_top(), pos2(br.right(), br.top() + 11.)], bg, Stroke::NONE));
+                    let fsz = if it.ext.len() >= 5 { 10.5 } else { 12. };
+                    ui.painter().text(br.center() + vec2(0., 3.), Align2::CENTER_CENTER, &it.ext, FontId::proportional(fsz), Color32::WHITE);
+
+                    // 파일명 & 수정일·용량
+                    let max_tw = (card_r.width() - 74.).max(80.);
+                    let g = ui.painter().layout_no_wrap(it.name.clone(), FontId::proportional(14.5), Color32::from_rgb(240, 244, 248));
+                    let clip_p = ui.painter().with_clip_rect(Rect::from_min_size(cr.left_top() + vec2(68., 10.), vec2(max_tw, 24.)));
+                    clip_p.galley(cr.left_top() + vec2(68., 13.), g, Color32::from_rgb(240, 244, 248));
+                    let meta = format!("{} · {}", fmt_time(it.mtime), fmt_size(it.size));
+                    ui.painter().text(cr.left_top() + vec2(68., 44.), Align2::LEFT_CENTER, meta, FontId::proportional(12.), Color32::from_rgb(148, 156, 168));
+
+                    // 즐겨찾기 5각 별표 (벡터)
+                    let fav = self.extra.home.favs.contains(&it.path);
+                    draw_star(ui.painter(), star_r.center(), 10.5, fav);
+                    if q_star.clicked() { toggle_fav = Some(it.path.clone()); }
+                    else if q_card.clicked() { open_path = Some(it.path.clone()); }
+                }
+                ui.add_space(8.);
+            });
+
+            if let Some(p) = toggle_fav {
+                if !self.extra.home.favs.remove(&p) { self.extra.home.favs.insert(p); }
+                let v: Vec<String> = self.extra.home.favs.iter().cloned().collect();
+                pf::favs_save(&v);
+            }
+            if let Some(p) = open_path {
+                self.extra.home.recent.retain(|x| x != &p);
+                self.extra.home.recent.insert(0, p.clone());
+                self.extra.home.recent.truncate(50);
+                pf::recent_save(&self.extra.home.recent);
+                let nm = std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "모델".into());
+                self.fail = None;
+                self.busy = Some((format!("{nm} 여는 중"), ui.input(|i| i.time)));
+                pf::open_local(p);
+            }
+        });
+
+        // 3. 하단 내비게이션 바 (홈 · 열기 · 이전 · 다음 · 즐겨찾기 - 글자만 표시)
+        let (nr, _) = ui.allocate_exact_size(vec2(rect.width(), nav_h), Sense::hover());
+        ui.painter().rect_filled(nr, 0., Color32::from_rgb(22, 25, 30));
+        ui.painter().line_segment([nr.left_top(), nr.right_top()], Stroke::new(1., Color32::from_rgb(45, 49, 58)));
+        let navs = ["홈", "열기", "이전", "다음", "즐겨찾기"];
+        let nw = rect.width() / navs.len() as f32;
+        for (i, &lbl) in navs.iter().enumerate() {
+            let r = Rect::from_min_size(pos2(nr.left() + nw * i as f32, nr.top()), vec2(nw, nav_h));
+            let resp = ui.interact(r, ui.id().with(("hnav", i)), Sense::click());
+            let act = (i == 0 && self.extra.home.nav_tab == 0) || (i == 4 && self.extra.home.nav_tab == 1);
+            let col = if act { Color32::from_rgb(55, 205, 105) } else { Color32::from_rgb(185, 193, 205) };
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, lbl, FontId::proportional(14.), col);
+            if resp.clicked() {
+                match i {
+                    0 => self.extra.home.nav_tab = 0,
+                    1 => pf::open("pdf"),
+                    2 => self.extra.home.ext_tab = (self.extra.home.ext_tab + tabs.len() - 1) % tabs.len(),
+                    3 => self.extra.home.ext_tab = (self.extra.home.ext_tab + 1) % tabs.len(),
+                    4 => self.extra.home.nav_tab = 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "android"))] fn android_home(&mut self, ui: &mut Ui) { self.welcome(ui) }
+    fn welcome(&mut self, ui: &mut Ui) { let busy = self.busy.clone(); ui.vertical_centered(|ui| { ui.add_space((ui.available_height() * 0.28).max(20.)); if let Some((t, _)) = busy { ui.add(Spinner::new().size(40.)); ui.add_space(10.); ui.label(RichText::new(t).size(16.)); return } let (r, _) = ui.allocate_exact_size(vec2(72., 72.), Sense::hover()); icons::draw(ui.painter(), r, "mode", ui.visuals().selection.stroke.color); ui.add_space(8.); ui.label(RichText::new("3D 뷰어").size(26.).strong()); if let Some(t) = &self.fail { ui.add_space(8.); ui.add(Label::new(RichText::new(t).size(14.).color(ui.visuals().error_fg_color)).wrap()); }
             if self.models.len() > 1 { self.model_combo(ui) } }); }
     fn model_combo(&mut self, ui: &mut Ui) { let mut c = self.cur; let nm = |i: usize, m: &v3d_core::doc::Model3d| format!("{}. {}{}", i + 1, if m.title.is_empty() { "3D 모델" } else { &m.title }, if m.page > 0 { format!(" ({}쪽)", m.page) } else { String::new() }); ComboBox::from_id_salt("mdl").width(ui.available_width().min(320.) - 10.).selected_text(self.models.get(c).map(|m| nm(c, m)).unwrap_or_default()).show_ui(ui, |ui| for (i, m) in self.models.iter().enumerate() { ui.selectable_value(&mut c, i, nm(i, m)); }); if c != self.cur { let t = ui.input(|i| i.time); self.select_model(c, t) } }
     // ---- 왼쪽 ----
@@ -155,6 +360,40 @@ impl App {
         if self.cube_on() { let h = hp.and_then(|q| self.cube_hit(q)); for (n, l) in self.faces() { if let Some((q, _, _)) = self.cube_poly(n) { let z = (self.st.cam.rot.inverse() * n).z as f32; let on = h.map(|h| h.dot(n) > 0.5).unwrap_or(false); let g = (200. + 45. * z) as u8; let col = if on { Color32::from_rgb(150, 195, 245) } else { Color32::from_rgba_unmultiplied(g - 8, g - 3, g, 235) }; p.add(Shape::convex_polygon(q.to_vec(), col, Stroke::new(1.2, Color32::from_rgb(95, 110, 130)))); if z > 0.3 { let c = q.iter().fold(Vec2::ZERO, |a, b| a + b.to_vec2()) / 4.; p.text(c.to_pos2(), Align2::CENTER_CENTER, l, FontId::proportional(13.), Color32::from_rgb(30, 45, 65)); } } } }
         if self.anim_len() > 0. && self.marks() { let r = self.hud(); let w = (r.width() - 40.).min(520.); Area::new(Id::new("anim")).fixed_pos(pos2(r.center().x - w / 2., r.bottom() - 48.)).show(ui.ctx(), |ui| Frame::popup(ui.style()).show(ui, |ui| ui.horizontal(|ui| { if small(ui, if self.playing { "pause" } else { "play" }, "재생·멈춤 (Space)").clicked() { self.playing = !self.playing } let l = self.anim_len(); ui.spacing_mut().slider_width = w - 190.; ui.add(Slider::new(&mut self.st.time, 0.0..=l).show_value(false)); ui.label(format!("{:.1} / {:.1}초", self.st.time, l)); ComboBox::from_id_salt("spd").width(54.).selected_text(format!("{}배", self.speed)).show_ui(ui, |ui| for v in [0.25, 0.5, 1., 2., 4.] { ui.selectable_value(&mut self.speed, v, format!("{v}배")); }) }))); }
         if resp.hovered() && matches!(self.act, Act::Measure(_) | Act::Note | Act::CutFace(_) | Act::Cut3(..) | Act::CamTarget | Act::CamFace) { ui.ctx().set_cursor_icon(CursorIcon::Crosshair) } else if resp.dragged() { ui.ctx().set_cursor_icon(CursorIcon::Grabbing) } let _ = DMat4::IDENTITY; }
+}
+fn draw_star(p: &Painter, c: Pos2, r: f32, filled: bool) {
+    let mut pts = Vec::with_capacity(10);
+    for i in 0..10 {
+        let a = (-90.0_f32 + i as f32 * 36.0).to_radians();
+        let rad = if i % 2 == 0 { r } else { r * 0.45 };
+        pts.push(c + vec2(a.cos() * rad, a.sin() * rad));
+    }
+    if filled {
+        let col = Color32::from_rgb(245, 185, 40);
+        // 5개의 삼각형으로 오목 5각 별을 깔끔하게 채운다
+        for i in 0..5 {
+            let a = pts[i * 2]; let b = pts[i * 2 + 1]; let d = pts[(i * 2 + 9) % 10];
+            p.add(Shape::convex_polygon(vec![c, d, a, b], col, Stroke::NONE));
+        }
+    } else {
+        p.add(Shape::closed_line(pts, Stroke::new(1.5, Color32::from_rgb(135, 143, 156))));
+    }
+}
+fn fmt_size(sz: u64) -> String {
+    if sz >= 1_048_576 { format!("{:.1} MB", sz as f64 / 1_048_576.0) }
+    else if sz >= 1024 { format!("{:.0} KB", sz as f64 / 1024.0) }
+    else { format!("{sz} B") }
+}
+fn fmt_time(sec: i64) -> String {
+    use chrono::{Local, TimeZone};
+    match Local.timestamp_opt(sec, 0).single() {
+        Some(dt) => {
+            let now = Local::now();
+            if dt.date_naive() == now.date_naive() { dt.format("오늘 %H:%M").to_string() }
+            else { dt.format("%Y.%m.%d").to_string() }
+        }
+        None => String::new(),
+    }
 }
 /// 글자 입력칸. 안드로이드는 한글 입력을 위해 시스템 입력창을 띄운다.
 pub fn field(ui: &mut Ui, key: &str, t: &mut String, hint: &str, rows: usize, w: f32) -> Response { #[cfg(target_os = "android")] { let id = ui.id().with(key); let k = (id.value() >> 1) as i64; let mut g = pf::ANS.lock().unwrap(); if g.as_ref().map(|a| a.0 == k).unwrap_or(false) { *t = g.take().unwrap().1 } drop(g); let w = if w.is_finite() { w } else { ui.available_width() }; let show = if t.is_empty() { RichText::new(hint).weak() } else { RichText::new(t.as_str()) }; let r = ui.add_sized([w, 24. * rows.min(3) as f32], Button::new(show).wrap_mode(if rows > 1 { TextWrapMode::Wrap } else { TextWrapMode::Truncate })); if r.clicked() { pf::ask(k, hint, t, rows > 1) } r } #[cfg(not(target_os = "android"))] { let _ = key; let e = if rows > 1 { TextEdit::multiline(t).desired_rows(rows) } else { TextEdit::singleline(t) }; ui.add(e.hint_text(hint).desired_width(w)) } }
