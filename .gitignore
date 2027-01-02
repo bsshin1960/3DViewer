@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/docs/
 !/3D뷰어_개발계획서_R2.pdf
 !/계획서_원본/
 /계획서_원본/*
@@ -35,6 +36,8 @@
 !/3DViewer_Web/tools/wasm-bindgen.exe
 
 !/3DViewer_Android/android/
+!/3DViewer_Android/build_aab.py
+!/3DViewer_Android/store_assets/
 
 !/3DViewer_PC/3d_pdf_maker/
 /3DViewer_PC/3d_pdf_maker/*

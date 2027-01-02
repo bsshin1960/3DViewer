@@ -1,0 +1,124 @@
+======================================================================
+  3D Viewer (kr.roc.v3d) Google Play Console 등록 완벽 가이드
+  (BF Technology · 개인 개발자 계정 · bftechworks@gmail.com 기준)
+======================================================================
+
+[STEP 0] 시작 전 1분 준비 (GitHub Pages 개인정보처리방침 활성화)
+----------------------------------------------------------------------
+1. 브라우저에서 https://github.com/bsshin1960/3DViewer 접속
+2. 상단 [Settings] → 좌측 [Pages] 클릭
+3. Branch: [main] / Folder: [/docs] 선택 후 [Save] 클릭
+4. 1~2분 뒤 아래 주소가 정상 열리는지 확인:
+   https://bsshin1960.github.io/3DViewer/privacy.html
+
+======================================================================
+[STEP 1] Google Play Console 앱 만들기
+======================================================================
+1. https://play.google.com/console 접속 → bftechworks@gmail.com 로그인
+2. [앱 만들기] 클릭:
+   - 앱 이름: 3D Viewer - 3D PDF·STP·STL 뷰어
+   - 기본 언어: 한국어 (ko-KR)
+   - 앱 또는 게임: 앱
+   - 무료 또는 유료: 무료
+   - 선언 체크박스 2개 체크 후 [앱 만들기]
+
+======================================================================
+[STEP 2] 기본 스토어 등록정보 (그대로 복사·붙여넣기)
+======================================================================
+• 앱 이름 (최대 30자):
+  3D Viewer - 3D PDF·STP·STL 뷰어
+
+• 간단한 설명 (최대 80자):
+  광고 없이 오프라인으로 3D PDF·STP·STL·GLB·OBJ를 여는 고속 3D CAD 뷰어
+
+• 자세한 설명 (최대 4000자):
+3D Viewer는 인터넷 연결이나 광고 없이 스마트폰에서 3D PDF와 CAD 도면(STP/STEP, STL, GLB, OBJ, U3D, PRC)을 빠르고 안전하게 열어 검토할 수 있는 전용 3D 뷰어입니다. 설계 도면이 외부 서버로 전송되지 않으며 모든 처리가 기기 내부에서 이루어집니다.
+
+■ 지원하는 3D 파일 형식
+• 3D PDF (U3D · PRC 내장 3D 모델 자동 판별, 일반 문서 PDF 자동 제외)
+• STEP / STP (.stp, .step — AP203 · AP214 · AP242 조립 구조·부품명·색상·단위 지원)
+• STL (.stl), GLB (.glb), OBJ (.obj), U3D (.u3d), PRC (.prc)
+
+■ 주요 기능
+• 스마트 3D 파일 홈 탐색기: 스마트폰에 저장된 3D 파일을 자동 스캔해 전체·STP·STL·PDF·GLB·OBJ·U3D 탭별로 정리하고, 길게 누르기로 다중 선택 및 복사·이동·공유·삭제 지원
+• 고속 60fps 3D 렌더링: 방향 큐브, 8개 표준 뷰(등각·부등각·정면·뒷면·왼쪽·오른쪽·위·아래), 사용자 뷰 저장, 15종 렌더링 모드, 12종 조명, 배경색 변경
+• 부품 트리 & 표시 제어: 부품별 숨기기, 분리해서 보기, 투명도 조절, 색상 변경, 부피·표면적 확인
+• 다중 단면 (최대 3개): X/Y/Z축 및 임의 각도 기울기, 면 맞춤, 세 점 맞춤, 절단면 넓이 실시간 계산
+• 5종 정밀 CAD 측정: 두 점 거리, 수직 거리, 두 면 사이, 각도, 반지름·지름 측정 · 원 중심↔원 곡선 원터치 전환 · 끝점/원 1mm 자동 스냅 · CSV 저장
+• 조립품 분해도 · 모델 비교 · 간섭 확인: 축별 실시간 분해, 두 3D 모델 차이 비교, 부품 간섭 탐지
+• 가로 모드 자동 전체 화면 및 다양한 내보내기(작업 파일 .3dview, PNG 그림, 단독 HTML 웹 뷰어, PDF 검토 보고서, STL/OBJ/GLB)
+
+■ 영문 소개 (English Summary — 글로벌 등록 시 활용)
+3D Viewer is a fast, ad-free, 100% offline 3D CAD & 3D PDF viewer for Android. Open 3D PDF (U3D/PRC), STEP/STP, STL, GLB, OBJ, U3D, and PRC models directly on your device with zero cloud upload. Features include 60fps rendering, 8 standard views, part tree control, up to 3 multi-plane sections with area calculation, 5-mode precision CAD measurement, exploded view, model comparison, and interference detection.
+
+• 앱 아이콘 (512x512 PNG):
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\icon_512x512.png
+• 그래픽 이미지 / Feature Graphic (1024x500 PNG):
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\feature_graphic_1024x500.png
+• 휴대전화 스크린샷 (5장, 1080x1920):
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\screenshot_01_home.png
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\screenshot_02_viewer.png
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\screenshot_03_section.png
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\screenshot_04_measure.png
+  G:\Cowork\3D_Viewer\3DViewer_Android\store_assets\google_play\screenshot_05_explode.png
+• 카테고리: 도구 (Tools) 또는 생산성 (Productivity)
+• 스토어 연락처 이메일: bftechworks@gmail.com
+• 웹사이트(선택): https://bsshin1960.github.io/3DViewer/privacy.html
+
+======================================================================
+[STEP 3] 앱 콘텐츠(정책 설문) 복사용 답변표
+======================================================================
+1. 개인정보처리방침:
+   https://bsshin1960.github.io/3DViewer/privacy.html
+
+2. 앱 액세스 권한:
+   [특수 액세스 권한 없이 모든 기능을 사용할 수 있음] 선택
+
+3. 광고:
+   [아니요, 앱에 광고가 포함되어 있지 않습니다] 선택
+
+4. 콘텐츠 등급 (IARC 연령 등급 설문):
+   - 이메일: bftechworks@gmail.com
+   - 카테고리: 유틸리티, 생산성, 커뮤니케이션 또는 기타
+   - 폭력/성적/욕설/도박/사용자 간 소통/위치 공유 등 모두 [아니요] 선택
+   → 자동으로 [전체 이용가] 등급 발급
+
+5. 타겟층:
+   - 만 13세 이상 (13-15, 16-17, 만 18세 이상 체크) 권장
+   - 어린이에게 의도치 않게 어필할 수 있음: [아니요]
+
+6. 뉴스 앱 / 코로나19 / 금융 / 건강 앱:
+   - 모두 [아니요] 선택
+
+7. 데이터 보안 (Data Safety):
+   - 앱에서 필수 사용자 데이터 유형을 수집하거나 공유하나요? → [아니요]
+   (이유: 본 앱은 INTERNET 권한 자체가 없으며, 어떤 데이터도 외부 서버로 전송하지 않는 100% 오프라인 앱입니다.)
+
+8. 모든 파일 접근 권한 (MANAGE_EXTERNAL_STORAGE) 선언 — ★ 매우 중요 ★
+   - 핵심 기능 선택: [파일 관리] 및 [문서·CAD 파일 검색/뷰어]
+   - 영문 설명문 (그대로 복사):
+     3D Viewer is a 100% offline 3D CAD and 3D PDF viewer and file manager supporting STEP/STP, STL, 3D PDF (U3D/PRC), GLB, OBJ, U3D, and PRC engineering files. Its core functionality requires scanning device storage to discover and index 3D CAD models across arbitrary local folders (filtering out standard 2D PDFs via local 3D structure parsing) and providing integrated file management (copying, moving, deleting, and sharing CAD files) without internet access or external servers. Because Android SAF cannot scan and index engineering files across user directories for a unified offline CAD library, MANAGE_EXTERNAL_STORAGE is essential for the app's primary purpose.
+   - 동영상 링크 요구 시:
+     휴대폰 화면 녹화로 [앱 실행 → 3D 파일 자동 목록/형식별 탭 확인 → STP/3D PDF 열기 → 길게 눌러 파일 관리 메뉴 표시] 과정을 25초 정도 촬영해 유튜브(일부 공개)에 올린 URL을 입력하시면 됩니다.
+
+======================================================================
+[STEP 4] 정식 AAB 업로드 & 개인 계정 12명·14일 비공개 테스트 절차
+======================================================================
+• 업로드할 정식 AAB 파일:
+  G:\Cowork\3D_Viewer\3DViewer_Android\release\3DViewer_v1.4_release.aab
+  (※ targetSdkVersion 35 · 16KB 메모리 페이지 정렬 · 정식 서명 검증 완료)
+
+• 신규 개인 개발자 계정 필수 절차 (구글 정책):
+  1. Play Console 좌측 [테스트 → 비공개 테스트] 트랙 선택
+  2. 국가 선택(대한민국 등) → 위 AAB 파일 업로드 → 검토 제출
+  3. 테스터 이메일 목록에 지인·가족·동료의 Google 계정(Gmail) 최소 12명 등록
+     (안전을 위해 15~20명 등록 권장)
+  4. 검토 승인 후 생성되는 '비공개 테스트 참여 링크'를 테스터들에게 전달
+     → 12명 이상이 링크를 눌러 앱을 설치하고 **14일 연속 유지**
+  5. 14일 완료 후 [프로덕션 액세스 신청] 클릭 → 승인되면 구글 플레이 정식 출시 완료!
+
+※ [중요 백업]
+  G:\Cowork\3D_Viewer\3DViewer_Android\android\sign.keystore
+  G:\Cowork\3D_Viewer\3DViewer_Android\android\sign.pass
+  위 2개 파일은 향후 앱 업데이트 시 반드시 필요하며 GitHub에 절대 올리지 말고 USB/외장하드에 안전하게 백업하세요!
+======================================================================
